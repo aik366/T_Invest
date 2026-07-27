@@ -214,7 +214,7 @@ def main() -> None:
             summary = client.portfolio_summary(acc.id)
             portfolio = client.get_portfolio(acc.id)
 
-            print(f"  {YELLOW}{'Тикер':<10} {'Кол-во':<10} {'Средняя':<12} {'Текущая':<12} {'Дивиденды':<12} {'Доход':<12} {'За день':<12}{RESET}")
+            print(f"  {YELLOW}{'Тикер':<10} {'Кол-во':<10} {'Средняя':<12} {'Вложено':<12} {'Текущая':<12} {'Стоимость':<12} {'Дивиденды':<12} {'Доход':<12} {'За день':<12}{RESET}")
             for pos in portfolio.positions:
                 if pos.ticker.startswith("RUB"):
                     continue
@@ -224,7 +224,9 @@ def main() -> None:
                 div_net = div_gross * DIV_TAX
                 adj_yield = yield_val + div_net
                 last = last_by_figi.get(pos.figi, pos.current_price)
-                print(f"  {pos.ticker:<10} {pos.quantity:<10f} {pos.average_price:<12.2f} {last:<12.2f} {_cval(div_net, 12)} {_cval(adj_yield, 12)} {_cval(daily_yield, 12)}")
+                enclosed = pos.quantity * pos.average_price
+                cost = pos.quantity * last
+                print(f"  {pos.ticker:<10} {pos.quantity:<10f} {pos.average_price:<12.2f} {enclosed:<12,.0f} {last:<12.2f} {cost:<12,.0f} {_cval(div_net, 12)} {_cval(adj_yield, 12)} {_cval(daily_yield, 12)}")
                 total_yield += yield_val
 
             print(f"  Стоимость: {BLUE}{summary.total_value:,.2f}{RESET} руб")
@@ -260,7 +262,7 @@ def main() -> None:
                 agg["total_daily_yield"] += pos.daily_yield
 
         print(f"\n{PURPLE}Мой капитал{RESET}")
-        print(f"  {YELLOW}{'Тикер':<10} {'Кол-во':<10} {'Средняя':<12} {'Текущая':<12} {'Дивиденды':<12} {'Доход':<12} {'За день':<12}{RESET}")
+        print(f"  {YELLOW}{'Тикер':<10} {'Кол-во':<10} {'Средняя':<12} {'Вложено':<12} {'Текущая':<12} {'Стоимость':<12} {'Дивиденды':<12} {'Доход':<12} {'За день':<12}{RESET}")
         list_ticer = []
         for ticker, agg in aggregated.items():
             avg_price = agg["total_cost"] / agg["quantity"] if agg["quantity"] else Decimal("0")
@@ -268,7 +270,9 @@ def main() -> None:
             div_net = div_gross * DIV_TAX
             adj_yield = agg["total_yield"] + div_net
             last = last_by_figi.get(agg['figi'], agg['current_price'])
-            print(f"  {ticker:<10} {agg['quantity']:<10f} {avg_price:<12.2f} {last:<12.2f} {_cval(div_net, 12)} {_cval(adj_yield, 12)} {_cval(agg['total_daily_yield'], 12)}")
+            enclosed = agg['quantity'] * avg_price
+            cost = agg['quantity'] * last
+            print(f"  {ticker:<10} {agg['quantity']:<10f} {avg_price:<12.2f} {enclosed:<12,.0f} {last:<12.2f} {cost:<12,.0f} {_cval(div_net, 12)} {_cval(adj_yield, 12)} {_cval(agg['total_daily_yield'], 12)}")
             list_ticer.append(ticker)
 
         print(f"  Стоимость: {BLUE}{total_value:,.2f}{RESET} руб")
