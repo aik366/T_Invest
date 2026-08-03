@@ -299,7 +299,9 @@ def main() -> None:
             p = payout_map.get(ticker)
             if p:
                 total_payout += agg["quantity"] * Decimal(p)
-        print(f"  Выплаты:            {_cval(total_payout, comma=True)} руб\n")
+        print(f"  Выплаты:            {_cval(total_payout, comma=True)} руб"
+              f"  {_cval(total_payout/12, comma=True)} руб"
+              f"  {_cval(total_payout/365, comma=True)} руб\n")
 
         with Client(token) as moex_client:
             print_market_price(moex_client, "IMOEXF", "SPBFUT", fmt_int=True, label="МосБиржа")
