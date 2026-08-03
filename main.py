@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import warnings
 
@@ -290,17 +291,134 @@ def main() -> None:
         print(f"  Купонов получено:   {_cval(total_coupon_gross, comma=True)} руб")
         print(f"  Прибыль от продаж:  {_cval(total_sale_profit, comma=True)} руб")
         print(f"  Уплачено комиссий:  {_cval(total_commission, comma=True)} руб")
-        print(f"  Пополнения:         {_cval(total_deposits, comma=True)} руб\n")
+        print(f"  Пополнения:         {_cval(total_deposits, comma=True)} руб")
+
+        payout_map = load_payouts()
+        total_payout = Decimal("0")
+        for ticker, agg in aggregated.items():
+            p = payout_map.get(ticker)
+            if p:
+                total_payout += agg["quantity"] * Decimal(p)
+        print(f"  Выплаты:            {_cval(total_payout, comma=True)} руб\n")
 
         with Client(token) as moex_client:
             print_market_price(moex_client, "IMOEXF", "SPBFUT", fmt_int=True, label="МосБиржа")
             for ticer in list_ticer:
                 print_market_price(moex_client, ticer, "TQBR")
 
+PAYOUTS_FILE = "payouts.json"
+
+
+def load_payouts() -> dict[str, str]:
+    try:
+        with open(PAYOUTS_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def save_payouts(data: dict) -> None:
+    with open(PAYOUTS_FILE, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def get_aggregated(client, accounts) -> dict[str, Decimal]:
+    tickers: dict[str, Decimal] = {}
+    for acc in accounts:
+        if acc.type not in ("ACCOUNT_TYPE_TINKOFF", "ACCOUNT_TYPE_TINKOFF_IIS"):
+            continue
+        for pos in client.get_portfolio(acc.id).positions:
+            if pos.ticker.startswith("RUB") or not pos.ticker:
+                continue
+            tickers[pos.ticker] = tickers.get(pos.ticker, Decimal("0")) + pos.quantity
+    return tickers
+
+
+def get_deposits(client, accounts) -> Decimal:
+    total = Decimal("0")
+    for acc in accounts:
+        if acc.type not in ("ACCOUNT_TYPE_TINKOFF", "ACCOUNT_TYPE_TINKOFF_IIS"):
+            continue
+        cursor = ""
+        while True:
+            req = GetOperationsByCursorRequest(
+                account_id=acc.id,
+                from_=datetime(2023, 1, 1, tzinfo=timezone.utc),
+                to=datetime.now(timezone.utc),
+                state=OperationState.OPERATION_STATE_EXECUTED,
+                cursor=cursor or None,
+                limit=100,
+            )
+            resp = client._sdk.operations.get_operations_by_cursor(req)
+            for item in resp.items:
+                if item.type in (1, 54, 51, 60):  # INPUT, INPUT_ACQUIRING, INPUT_SWIFT, INP_MULTI
+                    u = getattr(item.payment, "units", 0)
+                    n = getattr(item.payment, "nano", 0)
+                    total += Decimal(u) + Decimal(n) / Decimal(1_000_000_000)
+            if not resp.has_next:
+                break
+            cursor = resp.next_cursor
+    return total
+
+
+def payouts() -> None:
+    token = load_token()
+    with create_client(token, cache_ttl=30) as client:
+        accounts = client.get_accounts()
+        if not accounts:
+            return
+
+        tickers = get_aggregated(client, accounts)
+        payout_map = load_payouts()
+        tlist = sorted(tickers)
+
+        def show_payouts():
+            print(f"\n{YELLOW}Выплаты:{RESET}")
+            total_payout = Decimal("0")
+            for t, qty in tickers.items():
+                p = payout_map.get(t)
+                if not p:
+                    continue
+                amt = qty * Decimal(p)
+                total_payout += amt
+                print(f"    {t:<12}{qty:>12.0f} шт × {Decimal(p):<12} = {_cval(amt, comma=True)} руб")
+            print(f"  {YELLOW}Итого выплаты: {RESET}{_cval(total_payout, comma=True)} руб\n")
+
+        while True:
+            print(f"\n{PURPLE}Выплаты{RESET}")
+            print(f"  [0] Выход")
+            for i, t in enumerate(tlist, 1):
+                cur = payout_map.get(t, "")
+                cur_txt = f"  (введено: {cur} руб)" if cur else ""
+                print(f"  [{i}] {t:<12}{cur_txt}")
+            print(f"  [{len(tlist) + 1}] Просмотр")
+            sel = int(input(f"\n  Выберите номер: "))
+            if sel == 0:
+                break
+            if sel == len(tlist) + 1:
+                show_payouts()
+                continue
+            if not 1 <= sel <= len(tlist):
+                continue
+            ticker = tlist[sel - 1]
+            val = input(f"  Предварительные выплаты для {ticker}: ").strip()
+            if not val:
+                continue
+            try:
+                payout_map[ticker] = str(Decimal(val))
+            except Exception:
+                print("  Некорректное значение.")
+                continue
+            save_payouts(payout_map)
+            show_payouts()
+
+
 if __name__ == "__main__":
     main()
     num = 1
     while num:
-        num = int(input(f"\n  {PURPLE}[0] Выход \n  [1] Обновить{RESET} "))
-        if num:
+        num = int(input(f"\n  {PURPLE}[0] Выход \n  [1] Обновить \n  [2] Выплаты{RESET} "))
+        if num == 1:
             main()
+        elif num == 2:
+            payouts()
