@@ -348,6 +348,18 @@ def get_avg_prices(client, accounts) -> dict[str, Decimal]:
     return avg
 
 
+def get_current_prices(client, accounts) -> dict[str, Decimal]:
+    cur: dict[str, Decimal] = {}
+    for acc in accounts:
+        if acc.type not in ("ACCOUNT_TYPE_TINKOFF", "ACCOUNT_TYPE_TINKOFF_IIS"):
+            continue
+        for pos in client.get_portfolio(acc.id).positions:
+            if pos.ticker.startswith("RUB") or not pos.ticker:
+                continue
+            cur[pos.ticker] = cur.get(pos.ticker, Decimal("0")) + pos.current_price * pos.quantity
+    return cur
+
+
 def get_deposits(client, accounts) -> Decimal:
     total = Decimal("0")
     for acc in accounts:
@@ -384,6 +396,7 @@ def payouts() -> None:
 
         tickers = get_aggregated(client, accounts)
         avg_cost = get_avg_prices(client, accounts)
+        cur_cost = get_current_prices(client, accounts)
         payout_map = load_payouts()
         tlist = sorted(tickers)
 
@@ -397,8 +410,10 @@ def payouts() -> None:
                 amt = qty * Decimal(p)
                 total_payout += amt
                 avg = avg_cost.get(t, Decimal("0"))
+                cur = cur_cost.get(t, Decimal("0"))
                 pct = f" ({Decimal(p) * 100 / (avg / qty):.1f}%)" if avg and avg / qty else ""
-                print(f"    {t:<12}{qty:>12.0f} шт × {Decimal(p):<12} = {_cval(amt, comma=True)} руб{pct}")
+                pct_cur = f" ({Decimal(p) * 100 / (cur / qty):.1f}%)" if cur and cur / qty else ""
+                print(f"    {t:<12}{qty:>12.0f} шт × {Decimal(p):<12} = {_cval(amt, comma=True)} руб{pct}{pct_cur}")
             print(f"  {YELLOW}Итого выплаты: {RESET}{_cval(total_payout, comma=True)} руб\n")
 
         while True:
