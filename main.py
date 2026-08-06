@@ -265,12 +265,13 @@ def main() -> None:
 
         print(f"\n{PURPLE}Мой капитал{RESET}")
         print(f"  {YELLOW}{'Тикер':<10} {'Кол-во':<10} {'Средняя':<11} {'Вложено':<11} {'Текущая':<11} {'Стоимость':<11} {'Дивиденды':<11} {'Доход':<11} {'За день':<11} {'Доля':<11}{RESET}")
-        list_ticer = []
+        list_ticer, adj_yield_all = [], Decimal(0.0)
         for ticker, agg in aggregated.items():
             avg_price = agg["total_cost"] / agg["quantity"] if agg["quantity"] else Decimal("0")
             div_gross = ticker_to_div.get(ticker, Decimal("0"))
             div_net = div_gross * DIV_TAX
             adj_yield = agg["total_yield"] + div_net
+            adj_yield_all += adj_yield
             last = last_by_figi.get(agg['figi'], agg['current_price'])
             enclosed = agg['quantity'] * avg_price
             cost = agg['quantity'] * last
@@ -283,8 +284,8 @@ def main() -> None:
         dividend_tax = total_div_gross * DIV_TAX
         print(f"\n  Суммарная стоимость: {BLUE}{total_value:,.2f}{RESET} руб")
         coupon_tax = total_coupon_gross * DIV_TAX
-        total_yield += dividend_tax + total_coupon_gross + total_sale_profit - total_commission
-        print(f"  Суммарный доход:    {_cval(total_yield, comma=True)} руб")
+        adj_yield_print = adj_yield_all + total_coupon_gross + total_sale_profit + total_commission
+        print(f"  Суммарный доход:    {_cval(adj_yield_print, comma=True)} руб")
         print(f"  Доход за день:      {_cval(total_daily_yield, comma=True)} руб")
 
         print(f"  Дивиденды получено: {_cval(dividend_tax, comma=True)} руб")
