@@ -284,7 +284,7 @@ def main() -> None:
         dividend_tax = total_div_gross * DIV_TAX
         print(f"\n  Суммарная стоимость: {BLUE}{total_value:,.2f}{RESET} руб")
         coupon_tax = total_coupon_gross * DIV_TAX
-        adj_yield_print = adj_yield_all + total_coupon_gross + total_sale_profit + total_commission
+        adj_yield_print = total_value - (total_deposits - dividend_tax - total_coupon_gross)
         print(f"  Суммарный доход:    {_cval(adj_yield_print, comma=True)} руб")
         print(f"  Доход за день:      {_cval(total_daily_yield, comma=True)} руб")
 
