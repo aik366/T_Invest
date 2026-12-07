@@ -1,5 +1,6 @@
 @echo off
+cd /d "%~dp0"
 
-call %~dp0.venv\Scripts\activate
+"%~dp0.venv\Scripts\python.exe" "%~dp0main.py"
 
-python main.py
+pause
